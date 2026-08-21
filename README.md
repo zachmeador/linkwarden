@@ -25,6 +25,11 @@
 
 </div>
 
+> [!NOTE]
+> This fork adds recursive exact-host archiving. See [FORK.md](./FORK.md) for
+> the feature contract and [UNRAID.md](./UNRAID.md) for a no-registry Unraid
+> deployment that builds directly from this GitHub fork.
+
 ## Intro & motivation
 
 **Linkwarden is a self-hosted, open-source collaborative bookmark manager to collect, read, annotate, and fully preserve what matters, all in one place.**

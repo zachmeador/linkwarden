@@ -280,14 +280,16 @@ same rules and unit tests.
 
 ### M6 — Unraid release
 
-- [ ] Build the fork's image under a separate, versioned image name; do not use
-      `ghcr.io/linkwarden/linkwarden:latest` for the fork.
-- [ ] Publish an `amd64` image (and `arm64` if the target requires it).
-- [ ] Add an Unraid-oriented Compose example or Community Applications XML
-      template after container settings stabilize.
-- [ ] Persist Linkwarden archive data, PostgreSQL data, and Meilisearch data on
-      explicit host shares.
-- [ ] Add health checks, restart policy, log rotation, and resource limits.
+- [x] Add a no-registry Compose path that builds a local image directly from
+      the fork's selected Git branch/tag/commit.
+- [ ] Optionally publish a multi-architecture image later if local builds become
+      inconvenient; publishing is not required for the Unraid test setup.
+- [x] Add an Unraid-oriented Compose file and deployment guide.
+- [x] Persist Linkwarden archive data and PostgreSQL data on explicit Unraid
+      appdata paths. Meilisearch is intentionally disabled for the first setup.
+- [x] Add database/app health checks, restart policy, log rotation, Chromium
+      shared memory, and a graceful-stop window.
+- [ ] Set measured CPU/memory limits after the first representative crawl.
 - [ ] Document database/archive backup and restore before production use.
 - [ ] Run a full fixture-site crawl on the Unraid host and verify preserved
       output after a container restart.
@@ -386,3 +388,6 @@ or running stack, so those were not represented as completed source tests.
   counts, cancel/retry controls, and crawl-aware link views.
 - Completed the source-level M1–M5 verification recorded above. M6 remains the
   Unraid image, persistence, backup/restore, and deployment soak milestone.
+- Added a no-registry Unraid Compose path that builds the local image directly
+  from this fork's selected Git ref, persists app/database data under appdata,
+  and uses PostgreSQL search without the optional Meilisearch service.
