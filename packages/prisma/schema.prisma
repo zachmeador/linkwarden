@@ -43,6 +43,7 @@ model User {
   tags                    Tag[]
   pinnedLinks             Link[]                @relation("PinnedLinks")
   createdLinks            Link[]                @relation("CreatedLinks")
+  crawlJobs               CrawlJob[]
   createdCollections      Collection[]          @relation("CreatedCollections")
   highlights              Highlight[]
   collectionsJoined       UsersAndCollections[]
@@ -144,6 +145,7 @@ model Collection {
   createdBy        User?                 @relation("CreatedCollections", fields: [createdById], references: [id])
   createdById      Int?
   links            Link[]
+  crawlJobs        CrawlJob[]
   rssSubscriptions RssSubscription[]
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @default(now()) @updatedAt
@@ -196,11 +198,97 @@ model Link {
   indexVersion    Int?
   lastPreserved   DateTime?
   importDate      DateTime?
+  seedForCrawlJobs CrawlJob[]  @relation("CrawlSeedLink")
+  crawlPages       CrawlPage[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @default(now()) @updatedAt
 
   @@index([collectionId])
   @@index([collectionId, collectionOrder, id])
+}
+
+enum CrawlJobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELED
+}
+
+enum CrawlPageStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELED
+}
+
+model CrawlJob {
+  id             Int            @id @default(autoincrement())
+  owner          User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId        Int
+  seedLink       Link?          @relation("CrawlSeedLink", fields: [seedLinkId], references: [id], onDelete: SetNull)
+  seedLinkId     Int?
+  collection     Collection     @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  collectionId   Int
+  requestedUrl   String         @db.Text
+  effectiveUrl   String?        @db.Text
+  scopeHostname  String
+  maxDepth       Int
+  maxPages       Int
+  status         CrawlJobStatus @default(QUEUED)
+  stopReason     String?
+  nextRequestAt  DateTime?
+  leaseId        String?
+  leaseExpiresAt DateTime?
+  pages          CrawlPage[]
+  startedAt      DateTime?
+  completedAt    DateTime?
+  canceledAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @default(now()) @updatedAt
+
+  @@index([ownerId, createdAt])
+  @@index([status, nextRequestAt])
+  @@index([seedLinkId])
+}
+
+model CrawlPage {
+  id            Int             @id @default(autoincrement())
+  crawlJob      CrawlJob        @relation(fields: [crawlJobId], references: [id], onDelete: Cascade)
+  crawlJobId    Int
+  parent        CrawlPage?      @relation("CrawlPageChildren", fields: [parentId], references: [id], onDelete: SetNull)
+  parentId      Int?
+  children      CrawlPage[]     @relation("CrawlPageChildren")
+  link          Link?           @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  linkId        Int?
+  url           String          @db.Text
+  canonicalUrl  String          @db.Text
+  canonicalHash String          @db.Char(64)
+  depth         Int
+  status        CrawlPageStatus @default(PENDING)
+  createdLink   Boolean         @default(true)
+  attempts      Int             @default(0)
+  lastError     String?         @db.Text
+  nextAttemptAt DateTime        @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @default(now()) @updatedAt
+
+  @@unique([crawlJobId, canonicalHash])
+  @@index([status, nextAttemptAt])
+  @@index([linkId])
+  @@index([parentId])
+}
+
+model CrawlHostLease {
+  hostname       String    @id @db.VarChar(253)
+  leaseId        String?
+  leaseExpiresAt DateTime?
+  availableAt    DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
 }
 
 model Tag {

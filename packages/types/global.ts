@@ -22,6 +22,7 @@ export interface LinkIncludingShortenedCollectionAndTags
     | "importDate"
   > {
   id?: number;
+  crawlJobId?: number;
   createdAt?: string;
   importDate?: string;
   lastPreserved?: string | Date | null;
@@ -111,6 +112,67 @@ export type LinkRequestQuery = {
   tagId?: number;
   pinnedOnly?: boolean;
   searchQueryString?: string;
+  crawlId?: number;
+};
+
+export type CrawlJobStatusValue =
+  | "QUEUED"
+  | "RUNNING"
+  | "COMPLETED"
+  | "PARTIAL"
+  | "FAILED"
+  | "CANCELED";
+
+export type CrawlPageStatusValue =
+  | "PENDING"
+  | "PROCESSING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELED";
+
+export type CrawlCounts = {
+  total: number;
+  pending: number;
+  processing: number;
+  completed: number;
+  failed: number;
+  canceled: number;
+};
+
+export type CrawlJobSummary = {
+  id: number;
+  seedLinkId?: number | null;
+  collectionId: number;
+  requestedUrl: string;
+  effectiveUrl?: string | null;
+  scopeHostname: string;
+  maxDepth: number;
+  maxPages: number;
+  status: CrawlJobStatusValue;
+  stopReason?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  canceledAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  counts: CrawlCounts;
+  seedLink?: { id: number; name: string; url?: string | null } | null;
+  collection: { id: number; name: string };
+};
+
+export type CrawlJobDetail = CrawlJobSummary & {
+  pages: Array<{
+    id: number;
+    linkId?: number | null;
+    url: string;
+    canonicalUrl: string;
+    depth: number;
+    status: CrawlPageStatusValue;
+    attempts: number;
+    lastError?: string | null;
+    createdAt: string;
+    completedAt?: string | null;
+  }>;
 };
 
 export type TagRequestQuery = {

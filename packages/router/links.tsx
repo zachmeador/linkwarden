@@ -44,6 +44,7 @@ const useLinks = (params: LinkRequestQuery = {}, auth?: MobileAuth) => {
       tagId: params.tagId,
       pinnedOnly: params.pinnedOnly ?? undefined,
       searchQueryString: params.searchQueryString,
+      crawlId: params.crawlId,
     });
   }, [
     sort,
@@ -51,6 +52,7 @@ const useLinks = (params: LinkRequestQuery = {}, auth?: MobileAuth) => {
     params.tagId,
     params.pinnedOnly,
     params.searchQueryString,
+    params.crawlId,
   ]);
 
   const query = useFetchLinks(queryString, auth);

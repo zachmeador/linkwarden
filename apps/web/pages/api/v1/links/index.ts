@@ -27,6 +27,9 @@ export default async function links(req: NextApiRequest, res: NextApiResponse) {
       searchQueryString: req.query.searchQueryString
         ? (req.query.searchQueryString as string)
         : undefined,
+      crawlId: req.query.crawlId
+        ? Number(req.query.crawlId as string)
+        : undefined,
     };
 
     const links = await getLinks(user.id, convertedData);

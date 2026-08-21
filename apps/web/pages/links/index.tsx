@@ -14,6 +14,11 @@ import useLinkSort from "@/hooks/useLinkSort";
 
 const Page: NextPageWithLayout = () => {
   const { t } = useTranslation();
+  const router = useRouter();
+  const requestedCrawlId = Number(router.query.crawlId);
+  const crawlId = Number.isInteger(requestedCrawlId)
+    ? requestedCrawlId
+    : undefined;
 
   const [viewMode, setViewMode] = useState<ViewMode>(
     (localStorage.getItem("viewMode") as ViewMode) || ViewMode.Card
@@ -22,9 +27,8 @@ const Page: NextPageWithLayout = () => {
 
   const { links, data } = useLinks({
     sort: sortBy,
+    crawlId,
   });
-
-  const router = useRouter();
 
   const [editMode, setEditMode] = useState(false);
 
@@ -47,8 +51,14 @@ const Page: NextPageWithLayout = () => {
         <div className={clsx("flex items-center gap-3")}>
           <i className={`bi-link-45deg text-primary text-3xl drop-shadow`}></i>
           <div>
-            <p className="text-2xl capitalize font-thin">{t("all_links")}</p>
-            <p className="text-xs sm:text-sm">{t("all_links_desc")}</p>
+            <p className="text-2xl capitalize font-thin">
+              {crawlId ? `Crawl #${crawlId} links` : t("all_links")}
+            </p>
+            <p className="text-xs sm:text-sm">
+              {crawlId
+                ? "Starting page and links discovered by this recursive archive."
+                : t("all_links_desc")}
+            </p>
           </div>
         </div>
       </LinkListOptions>

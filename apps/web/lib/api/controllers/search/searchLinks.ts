@@ -65,6 +65,16 @@ export default async function searchLinks({
     });
   }
 
+  const crawlCondition = query.crawlId
+    ? [
+        {
+          crawlPages: {
+            some: { crawlJobId: query.crawlId },
+          },
+        },
+      ]
+    : [];
+
   const pinnedCondition =
     query.pinnedOnly && userId ? { pinnedBy: { some: { id: userId } } } : {};
 
@@ -128,6 +138,7 @@ export default async function searchLinks({
         AND: [
           ...accessCondition,
           ...collectionCondition,
+          ...crawlCondition,
           {
             OR: [
               ...tagCondition,
@@ -214,6 +225,7 @@ export default async function searchLinks({
       AND: [
         ...accessCondition,
         ...collectionCondition,
+        ...crawlCondition,
         {
           OR: [
             ...tagCondition,

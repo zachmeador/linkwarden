@@ -1,4 +1,4 @@
-import { Browser } from "playwright";
+import { Browser, Page } from "playwright";
 import { prisma } from "@linkwarden/prisma";
 import sendToWayback from "./preservationScheme/sendToWayback";
 import { AiTaggingMethod } from "@linkwarden/prisma/client";
@@ -25,7 +25,11 @@ const BROWSER_TIMEOUT = Number(process.env.BROWSER_TIMEOUT) || 5;
 
 export default async function archiveHandler(
   link: LinkWithCollectionOwnerAndTags,
-  browser: Browser
+  browser: Browser,
+  options: {
+    onPageLoaded?: (page: Page) => Promise<void>;
+    failOnUnsafeUrl?: boolean;
+  } = {}
 ) {
   const user = link.collection?.owner;
 
@@ -38,6 +42,7 @@ export default async function archiveHandler(
       await assertUrlIsSafeForServerSideFetch(link.url);
     } catch (error) {
       if (error instanceof UnsafeUrlError) {
+        if (options.failOnUnsafeUrl) throw error;
         skipPreservation = true;
       } else {
         throw error;
@@ -131,6 +136,8 @@ export default async function archiveHandler(
           return;
         } else if (link.url) {
           await page.goto(link.url, { waitUntil: "domcontentloaded" });
+
+          await options.onPageLoaded?.(page);
 
           // Handle Monolith being sent in beforehand while making sure other values line up
           if (link.monolith?.endsWith(".html")) {

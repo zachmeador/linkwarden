@@ -15,6 +15,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Separator } from "../ui/separator";
 import { useAddLink } from "@linkwarden/router/links";
+import Checkbox from "../Checkbox";
+import { DEFAULT_CRAWL_PAGE_LIMIT } from "@linkwarden/lib/crawlUrl";
 
 type Props = {
   onClose: () => void;
@@ -31,6 +33,10 @@ export default function NewLinkModal({ onClose }: Props) {
     collection: {
       id: undefined,
       name: "",
+    },
+    crawl: {
+      depth: 0,
+      maxPages: DEFAULT_CRAWL_PAGE_LIMIT,
     },
   } as PostLinkSchemaType;
 
@@ -95,8 +101,15 @@ export default function NewLinkModal({ onClose }: Props) {
         } [${dataValidation.error.issues[0].path.join(", ")}]`
       );
 
-    addLink.mutateAsync(link);
-    onClose();
+    try {
+      const created = await addLink.mutateAsync(link);
+      if (created?.crawlJobId) {
+        toast.success(t("crawl_queued", "Recursive archive queued."));
+      }
+      onClose();
+    } catch {
+      // The mutation displays the API error and rolls back its optimistic link.
+    }
   };
 
   return (
@@ -160,6 +173,95 @@ export default function NewLinkModal({ onClose }: Props) {
               className="resize-none w-full h-32 rounded-md p-2 border-neutral-content bg-base-200 focus:border-primary border-solid border outline-none duration-100"
             />
           </div>
+          <div className="sm:col-span-2 rounded-md bg-base-200 p-3">
+            <Checkbox
+              label={t("crawl_linked_pages", "Crawl linked pages")}
+              state={(link.crawl?.depth ?? 0) > 0}
+              onClick={() =>
+                setLink({
+                  ...link,
+                  crawl:
+                    (link.crawl?.depth ?? 0) > 0
+                      ? {
+                          depth: 0,
+                          maxPages:
+                            link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT,
+                        }
+                      : {
+                          depth: 1,
+                          maxPages:
+                            link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT,
+                        },
+                })
+              }
+            />
+
+            {(link.crawl?.depth ?? 0) > 0 && (
+              <div className="grid sm:grid-cols-2 gap-3 mt-2">
+                <label className="flex flex-col gap-2">
+                  <span className="text-sm">
+                    {t("crawl_depth", "Link depth")}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={link.crawl?.depth ?? 1}
+                    onChange={(event) =>
+                      setLink({
+                        ...link,
+                        crawl: {
+                          depth: Math.min(
+                            100,
+                            Math.max(1, Number(event.target.value) || 1)
+                          ),
+                          maxPages:
+                            link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT,
+                        },
+                      })
+                    }
+                    className="input input-bordered bg-base-100 w-full"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-2">
+                  <span className="text-sm">
+                    {t("crawl_page_limit", "Maximum pages")}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10_000}
+                    value={link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT}
+                    onChange={(event) =>
+                      setLink({
+                        ...link,
+                        crawl: {
+                          depth: link.crawl?.depth ?? 1,
+                          maxPages: Math.min(
+                            10_000,
+                            Math.max(
+                              1,
+                              Number(event.target.value) ||
+                                DEFAULT_CRAWL_PAGE_LIMIT
+                            )
+                          ),
+                        },
+                      })
+                    }
+                    className="input input-bordered bg-base-100 w-full"
+                  />
+                </label>
+
+                <p className="sm:col-span-2 text-xs text-neutral">
+                  {t(
+                    "crawl_depth_help",
+                    "Depth 1 archives pages linked directly from the starting page. Only the exact hostname is followed. The page limit includes the starting page."
+                  )}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       )}
       <div className="flex justify-between items-center mt-5">
@@ -172,7 +274,7 @@ export default function NewLinkModal({ onClose }: Props) {
           <p>{optionsExpanded ? t("hide_options") : t("more_options")}</p>
           <i className={`bi-chevron-${optionsExpanded ? "up" : "down"}`} />
         </Button>
-        <Button variant="primary" onClick={submit}>
+        <Button variant="primary" disabled={addLink.isPending} onClick={submit}>
           {t("create_link")}
         </Button>
       </div>

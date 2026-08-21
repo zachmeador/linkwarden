@@ -35,6 +35,11 @@ export default async function getLinkBatchFairly({
       : {
           url: { not: null },
           lastPreserved: null,
+          crawlPages: {
+            none: {
+              status: { in: ["PENDING", "PROCESSING"] },
+            },
+          },
         };
 
   const userLinksOrderBy: Prisma.LinkOrderByWithRelationInput[] =

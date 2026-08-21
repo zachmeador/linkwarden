@@ -39,6 +39,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Separator } from "./ui/separator";
+import CrawlStatusPanel from "./CrawlStatusPanel";
 
 type Props = {
   className?: string;
@@ -468,6 +469,10 @@ export default function LinkDetails({
               />
             )}
           </div>
+
+          {mode === "view" && !isPublicRoute && link.id && (
+            <CrawlStatusPanel seedLinkId={link.id} />
+          )}
 
           {mode === "view" && (
             <div>

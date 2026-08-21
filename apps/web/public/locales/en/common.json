@@ -574,5 +574,10 @@
   "continue_with_google": "Continue with Google",
   "privacy": "Privacy",
   "share_usage_analytics": "Share usage analytics",
-  "share_usage_analytics_desc": "Helps us see which features get used, like how many links are added each day. The contents of your links, collections, and tags are never included."
+  "share_usage_analytics_desc": "Helps us see which features get used, like how many links are added each day. The contents of your links, collections, and tags are never included.",
+  "crawl_linked_pages": "Crawl linked pages",
+  "crawl_depth": "Link depth",
+  "crawl_page_limit": "Maximum pages",
+  "crawl_depth_help": "Depth 1 archives pages linked directly from the starting page. Only the exact hostname is followed. The page limit includes the starting page.",
+  "crawl_queued": "Recursive archive queued."
 }

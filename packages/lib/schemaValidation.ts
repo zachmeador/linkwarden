@@ -6,6 +6,7 @@ import {
   Theme,
 } from "@linkwarden/prisma/client";
 import { z } from "zod";
+import { ABSOLUTE_CRAWL_PAGE_LIMIT, MAX_CRAWL_DEPTH } from "./crawlUrl";
 
 // const stringField = z.string({
 //   errorMap: (e) => ({
@@ -130,6 +131,17 @@ export const PostLinkSchema = z.object({
   name: z.string().trim().max(2048).optional(),
   description: z.string().trim().max(2048).optional(),
   image: z.enum(["jpeg", "png"]).optional(),
+  crawl: z
+    .object({
+      depth: z.number().int().min(0).max(MAX_CRAWL_DEPTH),
+      maxPages: z
+        .number()
+        .int()
+        .min(1)
+        .max(ABSOLUTE_CRAWL_PAGE_LIMIT)
+        .optional(),
+    })
+    .optional(),
   collection: z
     .object({
       id: z.number().optional(),

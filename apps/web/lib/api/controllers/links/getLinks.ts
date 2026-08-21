@@ -95,6 +95,18 @@ export default async function getLink(userId: number, query: LinkRequestQuery) {
     });
   }
 
+  const crawlCondition = query.crawlId
+    ? [
+        {
+          crawlPages: {
+            some: {
+              crawlJobId: query.crawlId,
+            },
+          },
+        },
+      ]
+    : [];
+
   const links = await prisma.link.findMany({
     take: Number(process.env.PAGINATION_TAKE_COUNT) || 50,
     skip: query.cursor ? 1 : undefined,
@@ -105,6 +117,7 @@ export default async function getLink(userId: number, query: LinkRequestQuery) {
           collectionId: { in: accessibleCollectionIds },
         },
         ...collectionCondition,
+        ...crawlCondition,
         {
           OR: [
             ...tagCondition,
