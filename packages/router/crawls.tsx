@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CrawlJobDetail, CrawlJobSummary } from "@linkwarden/types/global";
 
-const ACTIVE_CRAWL_STATUSES = new Set(["QUEUED", "RUNNING"]);
+export const ACTIVE_CRAWL_STATUSES = new Set(["QUEUED", "RUNNING"]);
 
 async function getResponse<T>(url: string, options?: RequestInit) {
   const response = await fetch(url, options);

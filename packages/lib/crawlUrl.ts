@@ -64,65 +64,34 @@ export function canonicalizeCrawlUrl(input: string, baseUrl?: string) {
 
 export function getCrawlScopeHostname(effectiveSeedUrl: string) {
   const canonicalUrl = canonicalizeCrawlUrl(effectiveSeedUrl);
-  if (!canonicalUrl) return null;
-
-  return normalizeHostname(new URL(canonicalUrl).hostname);
+  return canonicalUrl ? new URL(canonicalUrl).hostname : null;
 }
 
-export function isUrlWithinCrawlHost(url: string, scopeHostname: string) {
-  const canonicalUrl = canonicalizeCrawlUrl(url);
-  if (!canonicalUrl) return false;
-
-  return (
-    normalizeHostname(new URL(canonicalUrl).hostname) ===
-    normalizeHostname(scopeHostname)
-  );
-}
-
-export function normalizeCrawlCandidate({
-  href,
-  pageUrl,
-  scopeHostname,
-}: {
-  href: string;
-  pageUrl: string;
-  scopeHostname: string;
-}) {
-  const canonicalUrl = canonicalizeCrawlUrl(href, pageUrl);
-  if (!canonicalUrl) return null;
-  if (!isUrlWithinCrawlHost(canonicalUrl, scopeHostname)) return null;
-
-  return canonicalUrl;
-}
-
+/**
+ * Canonicalize the anchors found on a page and keep the in-scope ones, keyed by
+ * canonical URL. The first anchor text seen for a URL is kept as its name.
+ */
 export function normalizeCrawlCandidates({
-  hrefs,
+  anchors,
   pageUrl,
   scopeHostname,
 }: {
-  hrefs: Iterable<string>;
+  anchors: { href: string; text: string }[];
   pageUrl: string;
   scopeHostname: string;
 }) {
-  const candidates: string[] = [];
-  const seen = new Set<string>();
+  const candidates = new Map<string, string>();
 
-  for (const href of Array.from(hrefs)) {
-    const candidate = normalizeCrawlCandidate({
-      href,
-      pageUrl,
-      scopeHostname,
-    });
-
-    if (candidate && !seen.has(candidate)) {
-      seen.add(candidate);
-      candidates.push(candidate);
+  for (const { href, text } of anchors) {
+    const canonicalUrl = canonicalizeCrawlUrl(href, pageUrl);
+    if (
+      canonicalUrl &&
+      new URL(canonicalUrl).hostname === scopeHostname &&
+      !candidates.has(canonicalUrl)
+    ) {
+      candidates.set(canonicalUrl, text);
     }
   }
 
   return candidates;
-}
-
-export function canDiscoverAtDepth(currentDepth: number, maximumDepth: number) {
-  return currentDepth < maximumDepth;
 }

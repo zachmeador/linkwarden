@@ -26,9 +26,7 @@
 </div>
 
 > [!NOTE]
-> This fork adds recursive exact-host archiving. See [FORK.md](./FORK.md) for
-> the feature contract and [UNRAID.md](./UNRAID.md) for a no-registry Unraid
-> deployment that builds directly from this GitHub fork.
+> This fork adds recursive archiving of linked pages. See [FORK.md](./FORK.md).
 
 ## Intro & motivation
 

@@ -52,12 +52,10 @@ const Page: NextPageWithLayout = () => {
           <i className={`bi-link-45deg text-primary text-3xl drop-shadow`}></i>
           <div>
             <p className="text-2xl capitalize font-thin">
-              {crawlId ? `Crawl #${crawlId} links` : t("all_links")}
+              {crawlId ? t("crawl_links", { id: crawlId }) : t("all_links")}
             </p>
             <p className="text-xs sm:text-sm">
-              {crawlId
-                ? "Starting page and links discovered by this recursive archive."
-                : t("all_links_desc")}
+              {crawlId ? t("crawl_links_desc") : t("all_links_desc")}
             </p>
           </div>
         </div>

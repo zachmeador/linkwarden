@@ -1,32 +1,21 @@
 import { Page } from "playwright";
 import { prisma } from "@linkwarden/prisma";
-import { CrawlJobStatus, Prisma } from "@linkwarden/prisma/client";
 import {
-  canDiscoverAtDepth,
   canonicalizeCrawlUrl,
   getCrawlScopeHostname,
-  normalizeCrawlCandidate,
+  normalizeCrawlCandidates,
 } from "@linkwarden/lib/crawlUrl";
 import { hashCrawlUrl } from "@linkwarden/lib/crawlHash";
 import { isUrlSafeForServerSideFetch } from "@linkwarden/lib/ssrf";
 import { hasPassedLimit } from "@linkwarden/lib/verifyCapacity";
-import { ClaimedCrawlPage } from "./crawlQueue";
-
-type DiscoveredAnchor = {
-  href: string;
-  text: string;
-};
+import { nextCollectionOrder } from "@linkwarden/lib/linkOrder";
+import { ACTIVE_JOB_STATUSES, ClaimedCrawlPage } from "./crawlQueue";
 
 const configuredLinksPerPage = Number(process.env.CRAWL_MAX_LINKS_PER_PAGE);
 const MAX_LINKS_PER_PAGE =
   Number.isInteger(configuredLinksPerPage) && configuredLinksPerPage > 0
     ? Math.min(configuredLinksPerPage, 20_000)
     : 5_000;
-
-const ACTIVE_JOB_STATUSES: CrawlJobStatus[] = [
-  CrawlJobStatus.QUEUED,
-  CrawlJobStatus.RUNNING,
-];
 
 function duplicateUrlVariants(canonicalUrl: string) {
   const withoutTrailingSlash = canonicalUrl.replace(/\/+$/, "");
@@ -35,7 +24,7 @@ function duplicateUrlVariants(canonicalUrl: string) {
     : [canonicalUrl, withoutTrailingSlash];
 }
 
-async function extractAnchors(page: Page): Promise<DiscoveredAnchor[]> {
+async function extractAnchors(page: Page) {
   return page.locator("a[href]").evaluateAll(
     (anchors, maximum) =>
       anchors.slice(0, maximum).map((anchor) => ({
@@ -72,14 +61,13 @@ async function resolveEffectiveScope(page: Page, crawlPage: ClaimedCrawlPage) {
 }
 
 async function findExistingLink(
-  client: Prisma.TransactionClient | typeof prisma,
   crawlPage: ClaimedCrawlPage,
   canonicalUrl: string,
   canonicalHash: string
 ) {
   if (!crawlPage.crawlJob.owner.preventDuplicateLinks) return null;
 
-  return client.link.findFirst({
+  return prisma.link.findFirst({
     where: {
       collection: { ownerId: crawlPage.crawlJob.ownerId },
       OR: [
@@ -103,25 +91,19 @@ async function enqueueCandidate(
   candidate: { url: string; text: string }
 ) {
   const canonicalHash = hashCrawlUrl(candidate.url);
-  const existingCrawlPage = await prisma.crawlPage.findUnique({
+  const alreadyQueued = await prisma.crawlPage.findUnique({
     where: {
       crawlJobId_canonicalHash: {
         crawlJobId: crawlPage.crawlJobId,
         canonicalHash,
       },
     },
-    select: { canonicalUrl: true },
+    select: { id: true },
   });
 
-  if (existingCrawlPage) {
-    if (existingCrawlPage.canonicalUrl !== candidate.url) {
-      throw new Error("Crawl URL hash collision detected.");
-    }
-    return { inserted: false, stopped: false };
-  }
+  if (alreadyQueued) return { stopped: false };
 
   const existingLink = await findExistingLink(
-    prisma,
     crawlPage,
     candidate.url,
     canonicalHash
@@ -135,8 +117,10 @@ async function enqueueCandidate(
       },
       data: { stopReason: "ACCOUNT_LINK_LIMIT_REACHED" },
     });
-    return { inserted: false, stopped: true };
+    return { stopped: true };
   }
+
+  const collectionId = crawlPage.crawlJob.collectionId;
 
   return prisma.$transaction(
     async (tx) => {
@@ -148,46 +132,18 @@ async function enqueueCandidate(
         data: { updatedAt: new Date() },
       });
 
-      if (activeJob.count !== 1) {
-        return { inserted: false, stopped: true };
-      }
+      if (activeJob.count !== 1) return { stopped: true };
 
-      const job = await tx.crawlJob.findUnique({
-        where: { id: crawlPage.crawlJobId },
-        select: { maxPages: true },
-      });
-
-      if (!job) {
-        return { inserted: false, stopped: true };
-      }
-
-      const existingPage = await tx.crawlPage.findUnique({
-        where: {
-          crawlJobId_canonicalHash: {
-            crawlJobId: crawlPage.crawlJobId,
-            canonicalHash,
-          },
-        },
-        select: { canonicalUrl: true },
-      });
-
-      if (existingPage) {
-        if (existingPage.canonicalUrl !== candidate.url) {
-          throw new Error("Crawl URL hash collision detected.");
-        }
-        return { inserted: false, stopped: false };
-      }
-
-      const currentPageCount = await tx.crawlPage.count({
+      const pageCount = await tx.crawlPage.count({
         where: { crawlJobId: crawlPage.crawlJobId },
       });
 
-      if (currentPageCount >= job.maxPages) {
+      if (pageCount >= crawlPage.crawlJob.maxPages) {
         await tx.crawlJob.update({
           where: { id: crawlPage.crawlJobId },
           data: { stopReason: "PAGE_LIMIT_REACHED" },
         });
-        return { inserted: false, stopped: true };
+        return { stopped: true };
       }
 
       const link =
@@ -195,13 +151,12 @@ async function enqueueCandidate(
         (await tx.link.create({
           data: {
             url: candidate.url,
+            collectionOrder: await nextCollectionOrder(collectionId),
             name: (candidate.text || candidate.url).slice(0, 2_048),
             description: "",
             type: "url",
             createdBy: { connect: { id: crawlPage.crawlJob.ownerId } },
-            collection: {
-              connect: { id: crawlPage.crawlJob.collectionId },
-            },
+            collection: { connect: { id: collectionId } },
             tags: {
               connect: (
                 crawlPage.crawlJob.seedLink?.tags ??
@@ -226,7 +181,7 @@ async function enqueueCandidate(
         },
       });
 
-      return { inserted: true, stopped: false };
+      return { stopped: false };
     },
     { timeout: 30_000 }
   );
@@ -236,34 +191,18 @@ export default async function discoverCrawlLinks(
   page: Page,
   crawlPage: ClaimedCrawlPage
 ) {
-  if (!canDiscoverAtDepth(crawlPage.depth, crawlPage.crawlJob.maxDepth)) {
-    return;
-  }
+  if (crawlPage.depth >= crawlPage.crawlJob.maxDepth) return;
 
   const effectiveScope = await resolveEffectiveScope(page, crawlPage);
   if (!effectiveScope) return;
 
-  const anchors = await extractAnchors(page);
-  const candidates = new Map<string, string>();
-
-  for (const anchor of anchors) {
-    const normalized = normalizeCrawlCandidate({
-      href: anchor.href,
-      pageUrl: effectiveScope.finalUrl,
-      scopeHostname: effectiveScope.scopeHostname,
-    });
-    if (normalized && !candidates.has(normalized)) {
-      candidates.set(normalized, anchor.text);
-    }
-  }
+  const candidates = normalizeCrawlCandidates({
+    anchors: await extractAnchors(page),
+    pageUrl: effectiveScope.finalUrl,
+    scopeHostname: effectiveScope.scopeHostname,
+  });
 
   for (const [url, text] of candidates) {
-    const freshJob = await prisma.crawlJob.findUnique({
-      where: { id: crawlPage.crawlJobId },
-      select: { status: true },
-    });
-    if (!freshJob || !ACTIVE_JOB_STATUSES.includes(freshJob.status)) return;
-
     if (!(await isUrlSafeForServerSideFetch(url))) continue;
 
     const result = await enqueueCandidate(crawlPage, { url, text });

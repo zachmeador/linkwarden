@@ -65,7 +65,7 @@ export async function crawlProcessing(interval = 10) {
       continue;
     }
 
-    const hostname = crawlPage.crawlJob.scopeHostname;
+    let error: unknown = null;
 
     try {
       if (!crawlPage.link) {
@@ -95,34 +95,25 @@ export async function crawlProcessing(interval = 10) {
         failOnUnsafeUrl: true,
       });
 
-      const [job, preservedLink] = await Promise.all([
-        prisma.crawlJob.findUnique({
-          where: { id: crawlPage.crawlJobId },
-          select: { status: true },
-        }),
-        prisma.link.findUnique({
-          where: { id: crawlPage.link.id },
-          select: { id: true },
-        }),
-      ]);
+      const stillExists = await prisma.link.findUnique({
+        where: { id: crawlPage.link.id },
+        select: { id: true },
+      });
 
-      if (!preservedLink) {
+      if (!stillExists) {
         throw new Error(
           "The Link associated with this crawl page was deleted during processing."
         );
       }
-
-      if (!job || job.status === CrawlJobStatus.CANCELED) {
-        await markCrawlPageCanceled(crawlPage);
-      } else {
-        await markCrawlPageCompleted(crawlPage);
-      }
-    } catch (error) {
+    } catch (e) {
+      error = e;
       console.error(
         `[crawl ${crawlPage.crawlJobId} page ${crawlPage.id}] failed`,
-        error
+        e
       );
+    }
 
+    try {
       const job = await prisma.crawlJob.findUnique({
         where: { id: crawlPage.crawlJobId },
         select: { status: true },
@@ -130,13 +121,15 @@ export async function crawlProcessing(interval = 10) {
 
       if (!job || job.status === CrawlJobStatus.CANCELED) {
         await markCrawlPageCanceled(crawlPage);
-      } else {
+      } else if (error) {
         await failOrRetryCrawlPage(crawlPage, error);
+      } else {
+        await markCrawlPageCompleted(crawlPage);
       }
     } finally {
       await releaseCrawlLeases({
         crawlJobId: crawlPage.crawlJobId,
-        hostname,
+        hostname: crawlPage.crawlJob.scopeHostname,
         leaseId: crawlPage.leaseId,
       });
     }

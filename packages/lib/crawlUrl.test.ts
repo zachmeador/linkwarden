@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
-  canDiscoverAtDepth,
   canonicalizeCrawlUrl,
   getCrawlScopeHostname,
-  isUrlWithinCrawlHost,
-  normalizeCrawlCandidate,
   normalizeCrawlCandidates,
 } from "./crawlUrl";
+
+const candidates = (hrefs: string[], pageUrl = "https://example.com/start") =>
+  Array.from(
+    normalizeCrawlCandidates({
+      anchors: hrefs.map((href) => ({ href, text: href })),
+      pageUrl,
+      scopeHostname: "example.com",
+    }).keys()
+  );
 
 describe("crawl URL canonicalization", () => {
   it("resolves relative URLs and normalizes host casing and default ports", () => {
@@ -64,55 +70,49 @@ describe("crawl host scope", () => {
   });
 
   it("allows protocol and port changes on the exact hostname", () => {
-    expect(
-      isUrlWithinCrawlHost("http://example.com:8080/a", "example.com")
-    ).toBe(true);
+    expect(candidates(["http://example.com:8080/a"])).toEqual([
+      "http://example.com:8080/a",
+    ]);
   });
 
   it("rejects subdomains, www aliases, and suffix lookalikes", () => {
     expect(
-      isUrlWithinCrawlHost("https://docs.example.com", "example.com")
-    ).toBe(false);
-    expect(isUrlWithinCrawlHost("https://www.example.com", "example.com")).toBe(
-      false
-    );
-    expect(
-      isUrlWithinCrawlHost("https://example.com.evil.test", "example.com")
-    ).toBe(false);
+      candidates([
+        "https://docs.example.com",
+        "https://www.example.com",
+        "https://example.com.evil.test",
+      ])
+    ).toEqual([]);
   });
 
   it("filters and deduplicates candidates after canonicalization", () => {
     expect(
-      normalizeCrawlCandidates({
-        hrefs: [
-          "/about#team",
-          "https://example.com/about#history",
-          "/about?utm_source=email",
-          "https://outside.test/about",
-          "tel:+15555550100",
-        ],
-        pageUrl: "https://example.com/start",
-        scopeHostname: "example.com",
-      })
+      candidates([
+        "/about#team",
+        "https://example.com/about#history",
+        "/about?utm_source=email",
+        "https://outside.test/about",
+        "tel:+15555550100",
+      ])
     ).toEqual(["https://example.com/about"]);
   });
 
-  it("resolves candidates against the final page URL", () => {
+  it("keeps the first anchor text for a URL", () => {
     expect(
-      normalizeCrawlCandidate({
-        href: "next",
-        pageUrl: "https://example.com/redirected/",
+      normalizeCrawlCandidates({
+        anchors: [
+          { href: "/about", text: "About" },
+          { href: "/about#team", text: "Team" },
+        ],
+        pageUrl: "https://example.com/",
         scopeHostname: "example.com",
       })
-    ).toBe("https://example.com/redirected/next");
+    ).toEqual(new Map([["https://example.com/about", "About"]]));
   });
-});
 
-describe("crawl depth", () => {
-  it("discovers children only below the configured maximum depth", () => {
-    expect(canDiscoverAtDepth(0, 1)).toBe(true);
-    expect(canDiscoverAtDepth(1, 1)).toBe(false);
-    expect(canDiscoverAtDepth(1, 2)).toBe(true);
-    expect(canDiscoverAtDepth(2, 2)).toBe(false);
+  it("resolves candidates against the final page URL", () => {
+    expect(candidates(["next"], "https://example.com/redirected/")).toEqual([
+      "https://example.com/redirected/next",
+    ]);
   });
 });

@@ -579,5 +579,7 @@
   "crawl_depth": "Link depth",
   "crawl_page_limit": "Maximum pages",
   "crawl_depth_help": "Depth 1 archives pages linked directly from the starting page. Only the exact hostname is followed. The page limit includes the starting page.",
-  "crawl_queued": "Recursive archive queued."
+  "crawl_queued": "Recursive archive queued.",
+  "crawl_links": "Crawl #{{id}} links",
+  "crawl_links_desc": "The starting page and the links this recursive archive found."
 }

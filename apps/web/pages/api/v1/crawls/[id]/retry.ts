@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "@linkwarden/prisma";
 import verifyUser from "@/lib/api/verifyUser";
+import { clearUnavailableFormats } from "@linkwarden/lib/crawlState";
 
 export default async function retryCrawl(
   req: NextApiRequest,
@@ -71,14 +72,7 @@ export default async function retryCrawl(
     ...Array.from(createdLinks.values()).map((link) =>
       prisma.link.update({
         where: { id: link.id },
-        data: {
-          lastPreserved: null,
-          readable: link.readable === "unavailable" ? null : undefined,
-          image: link.image === "unavailable" ? null : undefined,
-          monolith: link.monolith === "unavailable" ? null : undefined,
-          pdf: link.pdf === "unavailable" ? null : undefined,
-          preview: link.preview === "unavailable" ? null : undefined,
-        },
+        data: clearUnavailableFormats(link),
       })
     ),
     prisma.crawlPage.updateMany({

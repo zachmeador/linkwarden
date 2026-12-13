@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "@linkwarden/prisma";
 import verifyUser from "@/lib/api/verifyUser";
 import { addCrawlCounts } from "@/lib/api/crawls/crawlResponse";
+import { markFormatsUnavailable } from "@linkwarden/lib/crawlState";
 
 export default async function crawl(req: NextApiRequest, res: NextApiResponse) {
   const user = await verifyUser({ req, res });
@@ -92,15 +93,7 @@ export default async function crawl(req: NextApiRequest, res: NextApiResponse) {
             },
           },
         },
-        data: {
-          lastPreserved: now,
-          readable: "unavailable",
-          image: "unavailable",
-          monolith: "unavailable",
-          pdf: "unavailable",
-          preview: "unavailable",
-          indexVersion: null,
-        },
+        data: markFormatsUnavailable({}, now),
       }),
       prisma.crawlPage.updateMany({
         where: {

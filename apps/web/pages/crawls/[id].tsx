@@ -1,18 +1,17 @@
 import { ReactElement } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import toast from "react-hot-toast";
 import MainLayout from "@/layouts/MainLayout";
 import getServerSideProps from "@/lib/client/getServerSideProps";
 import { NextPageWithLayout } from "../_app";
 import {
+  ACTIVE_CRAWL_STATUSES,
   useCancelCrawl,
   useCrawl,
   useRetryCrawl,
 } from "@linkwarden/router/crawls";
 import { Button } from "@/components/ui/button";
-
-const ACTIVE_STATUSES = new Set(["QUEUED", "RUNNING"]);
+import { runCrawlAction } from "@/components/CrawlStatusPanel";
 
 const CrawlPage: NextPageWithLayout = () => {
   const router = useRouter();
@@ -32,17 +31,6 @@ const CrawlPage: NextPageWithLayout = () => {
       </div>
     );
   }
-
-  const runAction = async (action: () => Promise<unknown>, message: string) => {
-    try {
-      await action();
-      toast.success(message);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Crawl action failed."
-      );
-    }
-  };
 
   return (
     <div className="flex h-full w-full flex-col gap-5 p-3 sm:p-5">
@@ -84,13 +72,13 @@ const CrawlPage: NextPageWithLayout = () => {
               </Link>
             </Button>
           )}
-          {ACTIVE_STATUSES.has(crawl.status) && (
+          {ACTIVE_CRAWL_STATUSES.has(crawl.status) && (
             <Button
               variant="destructive"
               size="sm"
               disabled={cancelCrawl.isPending}
               onClick={() =>
-                runAction(
+                runCrawlAction(
                   () => cancelCrawl.mutateAsync(crawl.id),
                   "Crawl canceled."
                 )
@@ -99,21 +87,22 @@ const CrawlPage: NextPageWithLayout = () => {
               Cancel crawl
             </Button>
           )}
-          {crawl.counts.failed > 0 && !ACTIVE_STATUSES.has(crawl.status) && (
-            <Button
-              variant="simple"
-              size="sm"
-              disabled={retryCrawl.isPending}
-              onClick={() =>
-                runAction(
-                  () => retryCrawl.mutateAsync(crawl.id),
-                  "Failed pages queued for retry."
-                )
-              }
-            >
-              Retry failed pages
-            </Button>
-          )}
+          {crawl.counts.failed > 0 &&
+            !ACTIVE_CRAWL_STATUSES.has(crawl.status) && (
+              <Button
+                variant="simple"
+                size="sm"
+                disabled={retryCrawl.isPending}
+                onClick={() =>
+                  runCrawlAction(
+                    () => retryCrawl.mutateAsync(crawl.id),
+                    "Failed pages queued for retry."
+                  )
+                }
+              >
+                Retry failed pages
+              </Button>
+            )}
         </div>
       </div>
 

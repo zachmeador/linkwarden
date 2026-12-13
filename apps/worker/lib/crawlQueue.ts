@@ -6,11 +6,13 @@ import {
   Prisma,
 } from "@linkwarden/prisma/client";
 import {
+  clearUnavailableFormats,
   getCrawlRetryDelayMs,
   getTerminalCrawlStatus,
+  markFormatsUnavailable,
 } from "@linkwarden/lib/crawlState";
 
-const ACTIVE_JOB_STATUSES: CrawlJobStatus[] = [
+export const ACTIVE_JOB_STATUSES: CrawlJobStatus[] = [
   CrawlJobStatus.QUEUED,
   CrawlJobStatus.RUNNING,
 ];
@@ -155,6 +157,16 @@ export async function claimNextCrawlPage(): Promise<ClaimedCrawlPage | null> {
 
     if (claimedJob.count !== 1) continue;
 
+    const skip = async () => {
+      await releaseCrawlLeases({
+        crawlJobId: candidateJob.id,
+        hostname: candidateJob.scopeHostname,
+        leaseId,
+        applyDelay: false,
+      });
+      skippedJobIds.push(candidateJob.id);
+    };
+
     await prisma.crawlHostLease.upsert({
       where: { hostname: candidateJob.scopeHostname },
       create: { hostname: candidateJob.scopeHostname },
@@ -194,13 +206,7 @@ export async function claimNextCrawlPage(): Promise<ClaimedCrawlPage | null> {
     });
 
     if (!candidatePage) {
-      await releaseCrawlLeases({
-        crawlJobId: candidateJob.id,
-        hostname: candidateJob.scopeHostname,
-        leaseId,
-        applyDelay: false,
-      });
-      skippedJobIds.push(candidateJob.id);
+      await skip();
       continue;
     }
 
@@ -215,13 +221,7 @@ export async function claimNextCrawlPage(): Promise<ClaimedCrawlPage | null> {
     });
 
     if (claimedPage.count !== 1) {
-      await releaseCrawlLeases({
-        crawlJobId: candidateJob.id,
-        hostname: candidateJob.scopeHostname,
-        leaseId,
-        applyDelay: false,
-      });
-      skippedJobIds.push(candidateJob.id);
+      await skip();
       continue;
     }
 
@@ -231,13 +231,7 @@ export async function claimNextCrawlPage(): Promise<ClaimedCrawlPage | null> {
     });
 
     if (!page) {
-      await releaseCrawlLeases({
-        crawlJobId: candidateJob.id,
-        hostname: candidateJob.scopeHostname,
-        leaseId,
-        applyDelay: false,
-      });
-      skippedJobIds.push(candidateJob.id);
+      await skip();
       continue;
     }
 
@@ -353,14 +347,7 @@ async function resetCreatedLinkForRetry(page: ClaimedCrawlPage) {
 
   await prisma.link.update({
     where: { id: link.id },
-    data: {
-      lastPreserved: null,
-      readable: link.readable === "unavailable" ? null : undefined,
-      image: link.image === "unavailable" ? null : undefined,
-      monolith: link.monolith === "unavailable" ? null : undefined,
-      pdf: link.pdf === "unavailable" ? null : undefined,
-      preview: link.preview === "unavailable" ? null : undefined,
-    },
+    data: clearUnavailableFormats(link),
   });
 }
 
@@ -372,15 +359,7 @@ async function markCreatedLinkUnavailable(page: ClaimedCrawlPage) {
 
   await prisma.link.update({
     where: { id: link.id },
-    data: {
-      lastPreserved: new Date(),
-      readable: link.readable ?? "unavailable",
-      image: link.image ?? "unavailable",
-      monolith: link.monolith ?? "unavailable",
-      pdf: link.pdf ?? "unavailable",
-      preview: link.preview ?? "unavailable",
-      indexVersion: null,
-    },
+    data: markFormatsUnavailable(link),
   });
 }
 

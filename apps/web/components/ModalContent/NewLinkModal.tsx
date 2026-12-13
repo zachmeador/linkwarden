@@ -16,7 +16,14 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "../ui/separator";
 import { useAddLink } from "@linkwarden/router/links";
 import Checkbox from "../Checkbox";
-import { DEFAULT_CRAWL_PAGE_LIMIT } from "@linkwarden/lib/crawlUrl";
+import {
+  ABSOLUTE_CRAWL_PAGE_LIMIT,
+  DEFAULT_CRAWL_PAGE_LIMIT,
+  MAX_CRAWL_DEPTH,
+} from "@linkwarden/lib/crawlUrl";
+
+const clamp = (value: number, maximum: number) =>
+  Math.min(maximum, Math.max(1, value));
 
 type Props = {
   onClose: () => void;
@@ -47,6 +54,17 @@ export default function NewLinkModal({ onClose }: Props) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [link, setLink] = useState<PostLinkSchemaType>(initial);
+
+  const crawlDepth = link.crawl?.depth ?? 0;
+  const setCrawl = (crawl: { depth?: number; maxPages?: number }) =>
+    setLink({
+      ...link,
+      crawl: {
+        depth: crawlDepth,
+        maxPages: link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT,
+        ...crawl,
+      },
+    });
   const [optionsExpanded, setOptionsExpanded] = useState(false);
   const router = useRouter();
   const { data: collections = [] } = useCollections();
@@ -101,15 +119,13 @@ export default function NewLinkModal({ onClose }: Props) {
         } [${dataValidation.error.issues[0].path.join(", ")}]`
       );
 
-    try {
-      const created = await addLink.mutateAsync(link);
-      if (created?.crawlJobId) {
-        toast.success(t("crawl_queued", "Recursive archive queued."));
-      }
-      onClose();
-    } catch {
-      // The mutation displays the API error and rolls back its optimistic link.
-    }
+    addLink.mutateAsync(link).then(
+      (created) => {
+        if (created?.crawlJobId) toast.success(t("crawl_queued"));
+      },
+      () => {}
+    );
+    onClose();
   };
 
   return (
@@ -175,49 +191,26 @@ export default function NewLinkModal({ onClose }: Props) {
           </div>
           <div className="sm:col-span-2 rounded-md bg-base-200 p-3">
             <Checkbox
-              label={t("crawl_linked_pages", "Crawl linked pages")}
-              state={(link.crawl?.depth ?? 0) > 0}
-              onClick={() =>
-                setLink({
-                  ...link,
-                  crawl:
-                    (link.crawl?.depth ?? 0) > 0
-                      ? {
-                          depth: 0,
-                          maxPages:
-                            link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT,
-                        }
-                      : {
-                          depth: 1,
-                          maxPages:
-                            link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT,
-                        },
-                })
-              }
+              label={t("crawl_linked_pages")}
+              state={crawlDepth > 0}
+              onClick={() => setCrawl({ depth: crawlDepth > 0 ? 0 : 1 })}
             />
 
-            {(link.crawl?.depth ?? 0) > 0 && (
+            {crawlDepth > 0 && (
               <div className="grid sm:grid-cols-2 gap-3 mt-2">
                 <label className="flex flex-col gap-2">
-                  <span className="text-sm">
-                    {t("crawl_depth", "Link depth")}
-                  </span>
+                  <span className="text-sm">{t("crawl_depth")}</span>
                   <input
                     type="number"
                     min={1}
-                    max={100}
-                    value={link.crawl?.depth ?? 1}
+                    max={MAX_CRAWL_DEPTH}
+                    value={crawlDepth}
                     onChange={(event) =>
-                      setLink({
-                        ...link,
-                        crawl: {
-                          depth: Math.min(
-                            100,
-                            Math.max(1, Number(event.target.value) || 1)
-                          ),
-                          maxPages:
-                            link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT,
-                        },
+                      setCrawl({
+                        depth: clamp(
+                          Number(event.target.value) || 1,
+                          MAX_CRAWL_DEPTH
+                        ),
                       })
                     }
                     className="input input-bordered bg-base-100 w-full"
@@ -225,28 +218,19 @@ export default function NewLinkModal({ onClose }: Props) {
                 </label>
 
                 <label className="flex flex-col gap-2">
-                  <span className="text-sm">
-                    {t("crawl_page_limit", "Maximum pages")}
-                  </span>
+                  <span className="text-sm">{t("crawl_page_limit")}</span>
                   <input
                     type="number"
                     min={1}
-                    max={10_000}
+                    max={ABSOLUTE_CRAWL_PAGE_LIMIT}
                     value={link.crawl?.maxPages ?? DEFAULT_CRAWL_PAGE_LIMIT}
                     onChange={(event) =>
-                      setLink({
-                        ...link,
-                        crawl: {
-                          depth: link.crawl?.depth ?? 1,
-                          maxPages: Math.min(
-                            10_000,
-                            Math.max(
-                              1,
-                              Number(event.target.value) ||
-                                DEFAULT_CRAWL_PAGE_LIMIT
-                            )
-                          ),
-                        },
+                      setCrawl({
+                        maxPages: clamp(
+                          Number(event.target.value) ||
+                            DEFAULT_CRAWL_PAGE_LIMIT,
+                          ABSOLUTE_CRAWL_PAGE_LIMIT
+                        ),
                       })
                     }
                     className="input input-bordered bg-base-100 w-full"
@@ -254,10 +238,7 @@ export default function NewLinkModal({ onClose }: Props) {
                 </label>
 
                 <p className="sm:col-span-2 text-xs text-neutral">
-                  {t(
-                    "crawl_depth_help",
-                    "Depth 1 archives pages linked directly from the starting page. Only the exact hostname is followed. The page limit includes the starting page."
-                  )}
+                  {t("crawl_depth_help")}
                 </p>
               </div>
             )}
@@ -274,7 +255,7 @@ export default function NewLinkModal({ onClose }: Props) {
           <p>{optionsExpanded ? t("hide_options") : t("more_options")}</p>
           <i className={`bi-chevron-${optionsExpanded ? "up" : "down"}`} />
         </Button>
-        <Button variant="primary" disabled={addLink.isPending} onClick={submit}>
+        <Button variant="primary" onClick={submit}>
           {t("create_link")}
         </Button>
       </div>
